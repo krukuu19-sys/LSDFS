@@ -13,7 +13,8 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 system-ui,san
 button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 14px;cursor:pointer}
 button:hover:not(:disabled){border-color:var(--acc)}button:disabled{cursor:default;opacity:.45}
 button.main{background:var(--acc);border-color:var(--acc);color:var(--onacc);font-weight:600}
-#home{min-height:100vh;display:grid;place-items:center;padding:20px}
+.center{min-height:100vh;display:grid;place-items:center;padding:20px}
+#nick{display:block;width:100%;margin:6px 0;padding:10px;font:inherit;text-align:center;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px}
 .win{background:var(--card);border:1px solid var(--line);border-top:8px solid var(--tape);border-radius:14px;padding:28px;width:min(560px,100%);text-align:center}
 .win h1{font-size:1.4rem;line-height:1.3;margin:0 0 4px}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:20px}
@@ -38,9 +39,19 @@ fieldset.ok legend{color:var(--ok)}fieldset.bad legend{color:var(--bad)}
 </style>
 </head>
 <body>
-<div id="home">
+<div id="login" class="center">
+  <form class="win" id="login-form">
+    <h1>Los Santos Department of Forensic Sciences</h1>
+    <label class="mute" for="nick">Twój nick OOC</label>
+    <input id="nick" type="text" maxlength="32" autocomplete="off" required>
+    <p id="nick-error" class="mute"></p>
+    <button class="main">Dalej →</button>
+  </form>
+</div>
+<div id="home" class="center" hidden>
   <div class="win">
     <h1>Los Santos Department of Forensic Sciences</h1>
+    <div class="mute" id="hello"></div>
     <div class="mute">Wybierz, co chcesz otworzyć</div>
     <div class="tiles">
       <button class="tile" id="open-guide">Poradnik<span id="home-progress"></span></button>
@@ -49,7 +60,7 @@ fieldset.ok legend{color:var(--ok)}fieldset.bad legend{color:var(--bad)}
   </div>
 </div>
 <div id="guide" hidden>
-  <header><b>LSDFS · Poradnik</b><button id="back">← Menu</button><button id="reset">Zacznij od nowa</button></header>
+  <header><b>LSDFS · Poradnik</b><span class="mute" id="who"></span><button id="back">← Menu</button><button id="reset">Zacznij od nowa</button></header>
   <div class="wrap"><nav id="toc"></nav><main id="main"></main></div>
 </div>
 <script>
@@ -58,7 +69,7 @@ const ALL=DATA.flatMap((c,ci)=>c.s.map((s,si)=>({...s,c,ci,last:si===c.s.length-
 const NEED=5; // liczba pytań w teście rozdziału (losowane z puli rozdziału)
 const first=ci=>ALL.findIndex(s=>s.ci===ci);
 const KEY="lsdfs-guide-v3",$=id=>document.getElementById(id);
-let S={done:0,cur:0,open:false};
+let S={done:0,cur:0,nick:""};
 try{Object.assign(S,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
@@ -135,8 +146,9 @@ function show(n,justPassed){
   if(s.last&&!passed)main.append(test(s.ci));
   const box=el("div",undefined,"test");
   if(s.last&&passed){
-    box.append(el("h3",justPassed?"✅ Test zdany!":"✅ Rozdział zaliczony"));
-    box.append(el("p",next?`Odblokowany rozdział ${next.c.n}.`:"To był ostatni rozdział. Cały poradnik ukończony."));
+    box.append(el("h3",`✅ ${S.nick}, rozdział ${s.c.n} ukończony!`),el("p",s.c.t,"mute"));
+    if(next)box.append(el("p",`Odblokowany rozdział ${next.c.n}.`));
+    else box.append(el("h2",`Poradnik został ukończony. Dziękuję ${S.nick} za jego przeczytanie.`));
   }
   const row=el("div",undefined,"nav"),p=el("button","← Poprzedni"),q=el("button","Dalej →","main");
   p.disabled=!n;p.onclick=()=>go(n-1);q.disabled=!next||(s.last&&!passed);q.onclick=()=>go(n+1);
@@ -146,10 +158,18 @@ function show(n,justPassed){
 
 function go(n){S.cur=n;save();toc();show(n);scrollTo(0,0)}
 function screen(open){
-  S.open=open;save();$("home").hidden=open;$("guide").hidden=!open;
+  save();$("home").hidden=open;$("guide").hidden=!open;
   $("home-progress").textContent=S.done?`zaliczone rozdziały: ${S.done} z ${DATA.length}`:"";
   if(open)go(ALL[S.cur]&&ALL[S.cur].ci<=S.done?S.cur:first(Math.min(S.done,DATA.length-1)));
 }
+$("login-form").onsubmit=e=>{
+  e.preventDefault();
+  const nick=$("nick").value.trim();
+  if(!nick){$("nick-error").textContent="Wpisz swój nick.";return}
+  S.nick=nick;
+  $("hello").textContent=`Witaj, ${nick}!`;$("who").textContent=nick;
+  $("login").hidden=true;screen(false);
+};
 $("open-guide").onclick=()=>screen(true);
 $("back").onclick=()=>screen(false);
 let armed=false;
@@ -157,8 +177,8 @@ $("reset").onclick=e=>{
   if(!armed){armed=true;e.target.textContent="Na pewno? Kliknij ponownie";setTimeout(()=>{armed=false;e.target.textContent="Zacznij od nowa"},3000);return}
   armed=false;e.target.textContent="Zacznij od nowa";S.done=0;go(0);
 };
-// po wejściu na stronę zawsze pokazuje się okno wyboru
-screen(false);
+// po wejściu na stronę najpierw pojawia się okno z nickiem (zapamiętany nick jest wpisany)
+$("nick").value=S.nick;
 </script>
 </body>
 </html>
